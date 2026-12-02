@@ -16,6 +16,7 @@ import java.awt.FlowLayout;
 import java.math.RoundingMode;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
@@ -33,7 +34,7 @@ public class JourneyPanel extends JPanel {
     private static final int FARE_DECIMALS = 2;
     private static final String LEG_SEPARATOR = "   then   ";
     private static final String UNEXPECTED_ERROR = "Something went wrong. Please try again.";
-    private static final String[] COLUMNS = {"#", "Journey", "Minutes", "Fare (RM)", "Transfers", "Step-free", "Delays"};
+    private static final String[] COLUMNS = {"#", "Journey", "Minutes", "Distance (km)", "Fare (RM)", "Transfers", "Step-free", "Delays"};
 
     private final PlannerController controller;
     private final Map<String, JourneyRankingStrategy> strategies = new LinkedHashMap<>();
@@ -49,6 +50,7 @@ public class JourneyPanel extends JPanel {
         }
     };
     private final JTable resultTable = new JTable(tableModel);
+    private final JLabel matchLabel = new JLabel(" ");
     private final JLabel statusLabel = Theme.newStatusLabel();
 
     /**
@@ -68,7 +70,7 @@ public class JourneyPanel extends JPanel {
         setUpInputs();
         setUpTable();
         add(buildForm(), BorderLayout.NORTH);
-        add(new JScrollPane(resultTable), BorderLayout.CENTER);
+        add(buildResults(), BorderLayout.CENTER);
         add(statusLabel, BorderLayout.SOUTH);
     }
 
@@ -94,6 +96,14 @@ public class JourneyPanel extends JPanel {
         resultTable.setRowHeight(ROW_HEIGHT);
         resultTable.setFillsViewportHeight(true);
         resultTable.getColumnModel().getColumn(JOURNEY_COLUMN).setPreferredWidth(JOURNEY_COLUMN_WIDTH);
+    }
+
+    private JPanel buildResults() {
+        JPanel results = new JPanel(new BorderLayout(Theme.GAP, Theme.GAP));
+        matchLabel.setForeground(Theme.INFO);
+        results.add(matchLabel, BorderLayout.NORTH);
+        results.add(new JScrollPane(resultTable), BorderLayout.CENTER);
+        return results;
     }
 
     private JPanel buildForm() {
@@ -155,6 +165,7 @@ public class JourneyPanel extends JPanel {
 
     private void display(PlanResult result) {
         showRows(result.journeys());
+        matchLabel.setText(result.matchSummary().isEmpty() ? " " : result.matchSummary());
         if (result.failed()) {
             Theme.showStatus(statusLabel, result.message(), Theme.ERROR);
         } else if (!result.message().isEmpty()) {
@@ -176,11 +187,16 @@ public class JourneyPanel extends JPanel {
                 rank,
                 describe(journey),
                 journey.getTotalMinutes(),
+                km(controller.distanceKmOf(journey)),
                 journey.getTotalFare().setScale(FARE_DECIMALS, RoundingMode.HALF_UP).toPlainString(),
                 journey.getTransferCount(),
                 journey.isStepFree() ? "Yes" : "No",
                 delayNote(journey)
         };
+    }
+
+    private String km(double distance) {
+        return String.format(Locale.ROOT, "%.1f", distance);
     }
 
     private String delayNote(Journey journey) {
@@ -191,7 +207,8 @@ public class JourneyPanel extends JPanel {
     private String describe(Journey journey) {
         return journey.getLegs().stream()
                 .map(leg -> leg.getRoute().getName() + ": "
-                        + leg.getFrom().getName() + " \u2192 " + leg.getTo().getName())
+                        + leg.getFrom().getName() + " \u2192 " + leg.getTo().getName()
+                        + " (" + km(controller.legDistanceKm(leg)) + " km)")
                 .collect(Collectors.joining(LEG_SEPARATOR));
     }
 }

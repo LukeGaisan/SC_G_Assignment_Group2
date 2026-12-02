@@ -8,6 +8,7 @@ import com.stoneflamepath.api.GeocodingService;
 import com.stoneflamepath.model.Coordinate;
 import com.stoneflamepath.model.Disruption;
 import com.stoneflamepath.model.Journey;
+import com.stoneflamepath.model.Leg;
 import com.stoneflamepath.model.Route;
 import com.stoneflamepath.model.Stop;
 import com.stoneflamepath.model.TransitNetwork;
@@ -18,11 +19,14 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * The Controller in MVC. It validates what the user typed, finds the places,
@@ -31,7 +35,7 @@ import java.util.stream.Collectors;
  */
 public class PlannerController {
 
-    private static final double MAX_WALK_KM = 2.0;
+    private static final double MAX_WALK_KM = 5.0;
     private static final int MIN_DELAY_MINUTES = 1;
     private static final int MIN_ROUTE_STOPS = 2;
     private static final long ACTIVE_DELAY_MINUTES = 60;
@@ -48,7 +52,7 @@ public class PlannerController {
     private final Clock clock;
     private final List<DelayObserver> citywideObservers = new ArrayList<>();
 
-    private record Located(Stop stop, boolean fromCache) { }
+    private record Located(String typedText, Stop stop, double distanceKm, boolean fromCache, boolean byName) { }
 
     private static class InvalidInputException extends Exception {
         InvalidInputException(String message) {
@@ -89,6 +93,31 @@ public class PlannerController {
         this.dashboard = Objects.requireNonNull(dashboard, "dashboard");
         this.clock = Objects.requireNonNull(clock, "clock");
         registerCitywide(dashboard);
+    }
+
+    /**
+     * Measures how far a journey travels, stop to stop along each route.
+     *
+     * @param journey the journey to measure
+     * @return the ride distance in kilometres, in a straight line between stops
+     */
+    public double distanceKmOf(Journey journey) {
+        return journey.getLegs().stream().mapToDouble(this::legDistanceKm).sum();
+    }
+
+    /**
+     * Measures one leg of a journey, stop to stop along its route.
+     *
+     * @param leg the leg to measure
+     * @return the distance in kilometres
+     */
+    public double legDistanceKm(Leg leg) {
+        List<Stop> stops = leg.getRoute().getStops();
+        int first = stops.indexOf(leg.getFrom());
+        int last = stops.indexOf(leg.getTo());
+        return IntStream.range(Math.min(first, last), Math.max(first, last))
+                .mapToDouble(i -> stops.get(i).getLocation().distanceTo(stops.get(i + 1).getLocation()))
+                .sum();
     }
 
     /** @return every stop name, sorted, for the place suggestions */
@@ -333,17 +362,26 @@ public class PlannerController {
         }
         planner.setStrategy(strategy);
         List<Journey> journeys = planner.plan(from.get().stop(), to.get().stop());
-        return describe(journeys, strategy, from.get().fromCache() || to.get().fromCache());
+        String summary = "From: " + describe(from.get()) + " | To: " + describe(to.get());
+        return describe(journeys, strategy, from.get().fromCache() || to.get().fromCache(), summary);
     }
 
     private Optional<Located> locate(String text) throws GeocodingException {
         Optional<Stop> named = findStopByName(text);
+        if (named.isPresent() && isServed(named.get())) {
+            return Optional.of(new Located(text, named.get(), 0, false, true));
+        }
         if (named.isPresent()) {
-            return Optional.of(new Located(named.get(), false));
+            return fromSpot(text, named.get().getLocation(), false);
         }
         Optional<Coordinate> point = geocoder.geocode(text);
         boolean cached = geocoder.isLastResultCached();
-        return point.flatMap(this::nearestStopWithinWalk).map(stop -> new Located(stop, cached));
+        return point.isEmpty() ? Optional.empty() : fromSpot(text, point.get(), cached);
+    }
+
+    private Optional<Located> fromSpot(String text, Coordinate spot, boolean cached) {
+        return nearestServedStop(spot).map(stop -> new Located(
+                text, stop, stop.getLocation().distanceTo(spot), cached, false));
     }
 
     private Optional<Stop> findStopByName(String text) {
@@ -352,22 +390,41 @@ public class PlannerController {
                 .findFirst();
     }
 
-    private Optional<Stop> nearestStopWithinWalk(Coordinate point) {
-        return network.findNearestStop(point)
-                .filter(stop -> stop.getLocation().distanceTo(point) <= MAX_WALK_KM);
+    private Optional<Stop> nearestServedStop(Coordinate spot) {
+        return network.getStops().stream()
+                .filter(this::isServed)
+                .min(Comparator.comparingDouble(stop -> stop.getLocation().distanceTo(spot)))
+                .filter(stop -> stop.getLocation().distanceTo(spot) <= MAX_WALK_KM);
     }
 
-    private PlanResult describe(List<Journey> journeys, JourneyRankingStrategy strategy, boolean cached) {
+    private boolean isServed(Stop stop) {
+        return network.getRoutes().stream().anyMatch(route -> route.getStops().contains(stop));
+    }
+
+    private String km(double distance) {
+        return String.format(Locale.ROOT, "%.1f", distance);
+    }
+
+    private String describe(Located place) {
+        if (place.byName()) {
+            return place.stop().getName();
+        }
+        return place.typedText() + ", boarding at " + place.stop().getName()
+                + " (" + km(place.distanceKm()) + " km)";
+    }
+
+    private PlanResult describe(List<Journey> journeys, JourneyRankingStrategy strategy,
+                                boolean cached, String summary) {
         if (journeys.isEmpty()) {
             return PlanResult.failure("No journey found with the \"" + strategy.getName()
-                    + "\" option. Try another option.");
+                    + "\" option. Try another option. (" + summary + ")");
         }
-        return PlanResult.success(journeys, cached ? OFFLINE_NOTE : "");
+        return PlanResult.success(journeys, cached ? OFFLINE_NOTE : "", summary);
     }
 
     private String notFoundMessage(String text) {
         return "We could not find \"" + text + "\" within " + (int) MAX_WALK_KM
-                + " km of a stop. Try a more specific place in Petaling Jaya, or a stop name.";
+                + " km of a stop with a route. Try a more specific place in Petaling Jaya, or a stop name.";
     }
 
     private OptionalInt parseMinutes(String text) {

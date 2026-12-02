@@ -9,6 +9,7 @@ import com.stoneflamepath.api.GeocodingService;
 import com.stoneflamepath.model.Coordinate;
 import com.stoneflamepath.model.Journey;
 import com.stoneflamepath.model.Leg;
+import com.stoneflamepath.model.Stop;
 import com.stoneflamepath.model.TransitNetwork;
 import com.stoneflamepath.planning.FastestStrategy;
 import com.stoneflamepath.planning.JourneyPlanner;
@@ -36,6 +37,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PlannerControllerTest {
+
+    private static final double DELTA = 0.0001;
 
     private static class StubGeocoder implements GeocodingService {
         private final Map<String, Coordinate> places = new HashMap<>();
@@ -118,6 +121,16 @@ class PlannerControllerTest {
                 () -> assertFalse(result.failed()),
                 () -> assertEquals("Paradigm Mall", result.journeys().get(0).getOrigin().getName()),
                 () -> assertEquals("PJ Old Town", result.journeys().get(0).getDestination().getName()));
+    }
+
+    @Test
+    void planJourney_placeNotOnAStop_summaryNamesNearestStopAndDistance() {
+        PlanResult result = controller.planJourney("Paradigm Area", "Old Town Area", new FastestStrategy());
+
+        assertAll(
+                () -> assertTrue(result.matchSummary().contains("Paradigm Area, boarding at Paradigm Mall")),
+                () -> assertTrue(result.matchSummary().contains("km)")),
+                () -> assertTrue(result.matchSummary().contains("Old Town Area, boarding at PJ Old Town")));
     }
 
     @Test

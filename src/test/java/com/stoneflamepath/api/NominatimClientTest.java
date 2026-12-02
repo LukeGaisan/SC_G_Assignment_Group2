@@ -22,7 +22,6 @@ class NominatimClientTest {
 
     private static final double DELTA = 0.0001;
     private static final String PJ_JSON = "[{\"lat\":\"3.1073\",\"lon\":\"101.6067\"}]";
-
     private static NominatimClient clientReturning(int status, String body) {
         return new NominatimClient(uri -> new HttpReply(status, body), 0);
     }
@@ -110,6 +109,7 @@ class NominatimClientTest {
 
         assertAll(
                 () -> assertTrue(sent.get().toString().contains("q=ss2+bus+hub")),
-                () -> assertTrue(sent.get().toString().contains("format=json")));
+                () -> assertTrue(sent.get().toString().contains("format=json")),
+                () -> assertTrue(sent.get().toString().contains("bounded=1")));
     }
 }

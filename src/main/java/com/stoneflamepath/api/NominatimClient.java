@@ -19,20 +19,24 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Finds places using the free OpenStreetMap Nominatim search service.
- * It follows Nominatim's usage policy (custom User-Agent, at most one request
- * per second) and keeps the last known result for each place so the app still
- * works when the service is down.
+ * Finds places using the free OpenStreetMap Nominatim search
+ * service. It follows Nominatim's usage policy (custom User-Agent, at most one
+ * request per second) and keeps the last known result for each place so the app
+ * still works when the service is down.
  */
 public class NominatimClient implements GeocodingService {
 
     private static final String SEARCH_URL = "https://nominatim.openstreetmap.org/search";
-    private static final String QUERY_OPTIONS = "&format=json&limit=1&countrycodes=my";
+    /** Search only inside a box around Petaling Jaya (left, top, right, bottom). */
+    private static final String PJ_VIEWBOX = "101.55,3.17,101.70,3.05";
+    private static final String PLACE_OPTIONS =
+            "&format=json&limit=1&countrycodes=my&viewbox=" + PJ_VIEWBOX + "&bounded=1";
     private static final String USER_AGENT = "StoneFlamePath/1.0 (university software construction project)";
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
     private static final long MIN_INTERVAL_MILLIS = 1000;
     private static final int HTTP_OK = 200;
     private static final int HTTP_NOT_FOUND = 404;
+    private static final String NO_RESULTS = "[]";
     private static final String UNAVAILABLE_MESSAGE =
             "The map service is not available right now. Please try again in a moment.";
     private static final String UNREADABLE_MESSAGE =
@@ -80,7 +84,7 @@ public class NominatimClient implements GeocodingService {
         String key = address.trim().toLowerCase();
         lastResultCached = false;
         try {
-            Optional<Coordinate> result = interpret(fetch(key));
+            Optional<Coordinate> result = parseFirstResult(bodyOf(fetch(key, PLACE_OPTIONS)));
             result.ifPresent(found -> lastKnown.put(key, found));
             return result;
         } catch (IOException | GeocodingException failure) {
@@ -96,10 +100,10 @@ public class NominatimClient implements GeocodingService {
         return lastResultCached;
     }
 
-    private HttpReply fetch(String key) throws IOException, InterruptedException {
+    private HttpReply fetch(String query, String options) throws IOException, InterruptedException {
         waitForRateLimit();
-        String encoded = URLEncoder.encode(key, StandardCharsets.UTF_8);
-        return sender.get(URI.create(SEARCH_URL + "?q=" + encoded + QUERY_OPTIONS));
+        String encoded = URLEncoder.encode(query, StandardCharsets.UTF_8);
+        return sender.get(URI.create(SEARCH_URL + "?q=" + encoded + options));
     }
 
     private void waitForRateLimit() throws InterruptedException {
@@ -110,12 +114,12 @@ public class NominatimClient implements GeocodingService {
         lastRequestAt = System.currentTimeMillis();
     }
 
-    private Optional<Coordinate> interpret(HttpReply reply) throws GeocodingException {
+    private String bodyOf(HttpReply reply) throws GeocodingException {
         if (reply.status() == HTTP_OK) {
-            return parseFirstResult(reply.body());
+            return reply.body();
         }
         if (reply.status() == HTTP_NOT_FOUND) {
-            return Optional.empty();
+            return NO_RESULTS;
         }
         throw new GeocodingException(UNAVAILABLE_MESSAGE);
     }
@@ -126,13 +130,15 @@ public class NominatimClient implements GeocodingService {
             if (results.isEmpty()) {
                 return Optional.empty();
             }
-            JsonObject first = results.get(0).getAsJsonObject();
-            return Optional.of(new Coordinate(
-                    first.get("lat").getAsDouble(), first.get("lon").getAsDouble()));
+            return Optional.of(coordinateOf(results.get(0).getAsJsonObject()));
         } catch (JsonParseException | IllegalStateException | NullPointerException
                  | IllegalArgumentException badData) {
             throw new GeocodingException(UNREADABLE_MESSAGE, badData);
         }
+    }
+
+    private Coordinate coordinateOf(JsonObject result) {
+        return new Coordinate(result.get("lat").getAsDouble(), result.get("lon").getAsDouble());
     }
 
     private Optional<Coordinate> fallbackToLastKnown(String key, Exception cause)
