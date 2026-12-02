@@ -1,0 +1,38 @@
+{
+  "stops": [
+    {"id": "S1",  "name": "Universiti",              "latitude": 3.1144, "longitude": 101.6612, "stepFree": true},
+    {"id": "S2",  "name": "Taman Jaya",              "latitude": 3.1040, "longitude": 101.6450, "stepFree": true},
+    {"id": "S3",  "name": "Asia Jaya",               "latitude": 3.1043, "longitude": 101.6377, "stepFree": true},
+    {"id": "S4",  "name": "Taman Paramount",         "latitude": 3.1042, "longitude": 101.6229, "stepFree": true},
+    {"id": "S5",  "name": "Taman Bahagia",           "latitude": 3.1100, "longitude": 101.6130, "stepFree": true},
+    {"id": "S6",  "name": "Kelana Jaya",             "latitude": 3.1124, "longitude": 101.6044, "stepFree": true},
+    {"id": "S7",  "name": "Lembah Subang",           "latitude": 3.1128, "longitude": 101.5909, "stepFree": true},
+    {"id": "S8",  "name": "Ara Damansara",           "latitude": 3.1086, "longitude": 101.5846, "stepFree": true},
+    {"id": "S9",  "name": "SS2 Hub",                 "latitude": 3.1180, "longitude": 101.6220, "stepFree": true},
+    {"id": "S10", "name": "Paradigm Mall",           "latitude": 3.1050, "longitude": 101.5960, "stepFree": true},
+    {"id": "S11", "name": "PJ Old Town",             "latitude": 3.0880, "longitude": 101.6460, "stepFree": true},
+    {"id": "S12", "name": "Section 14",              "latitude": 3.1010, "longitude": 101.6370, "stepFree": true},
+    {"id": "S13", "name": "Sea Park",                "latitude": 3.0870, "longitude": 101.6240, "stepFree": false},
+    {"id": "S14", "name": "SS3",                     "latitude": 3.1090, "longitude": 101.6190, "stepFree": false},
+    {"id": "S15", "name": "Atria Damansara Jaya",    "latitude": 3.1289, "longitude": 101.6171, "stepFree": true},
+    {"id": "S16", "name": "Uptown Damansara Utama",  "latitude": 3.1329, "longitude": 101.6206, "stepFree": true},
+    {"id": "S17", "name": "Bandar Utama",            "latitude": 3.1500, "longitude": 101.6150, "stepFree": true},
+    {"id": "S18", "name": "The Curve",               "latitude": 3.1580, "longitude": 101.6110, "stepFree": true},
+    {"id": "S19", "name": "Jaya One",                "latitude": 3.1175, "longitude": 101.6345, "stepFree": true},
+    {"id": "S20", "name": "Sri Manja Square",        "latitude": 3.0730, "longitude": 101.6472, "stepFree": false},
+    {"id": "S21", "name": "Sunway Pyramid",          "latitude": 3.0730, "longitude": 101.6070, "stepFree": true},
+    {"id": "S22", "name": "PJ Hilton",               "latitude": 3.1130, "longitude": 101.6385, "stepFree": true}
+  ],
+  "routes": [
+    {"id": "R1", "name": "LRT",      "stops": ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"],
+      "minutesBetweenStops": 2, "fare": "2.50", "stepFreeVehicle": true,  "twoWay": true},
+    {"id": "R2", "name": "PJ Bus 1", "stops": ["S20", "S13", "S14", "S4", "S9", "S15", "S16", "S17", "S18"],
+      "minutesBetweenStops": 4, "fare": "1.00", "stepFreeVehicle": false, "twoWay": true},
+    {"id": "R3", "name": "PJ Bus 2", "stops": ["S21", "S13", "S11", "S2", "S12", "S19", "S22", "S1"],
+      "minutesBetweenStops": 4, "fare": "0.50", "stepFreeVehicle": true,  "twoWay": true},
+    {"id": "R4", "name": "PJ Bus 3", "stops": ["S10", "S6", "S5", "S14", "S9", "S15"],
+      "minutesBetweenStops": 4, "fare": "1.50", "stepFreeVehicle": true,  "twoWay": true},
+    {"id": "R5", "name": "PJ Bus 4", "stops": ["S8", "S18", "S17", "S16"],
+      "minutesBetweenStops": 4, "fare": "1.00", "stepFreeVehicle": true,  "twoWay": true}
+  ]
+}
