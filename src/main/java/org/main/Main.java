@@ -6,6 +6,7 @@ import com.stoneflamepath.api.NominatimClient;
 import com.stoneflamepath.data.SampleNetwork;
 import com.stoneflamepath.gui.PlannerController;
 import com.stoneflamepath.gui.PlannerFrame;
+import com.stoneflamepath.gui.Theme;
 import com.stoneflamepath.model.TransitNetwork;
 import com.stoneflamepath.planning.CheapestStrategy;
 import com.stoneflamepath.planning.FastestStrategy;
@@ -28,14 +29,14 @@ public class Main {
      * @param args not used
      */
     public static void main(String[] args) {
+        Theme.install();
         TransitNetwork network = SampleNetwork.build();
         List<JourneyRankingStrategy> strategies = List.of(new FastestStrategy(),
                 new CheapestStrategy(), new StepFreeStrategy());
         DisruptionService disruptions = new DisruptionService();
         OperationsDashboard dashboard = new OperationsDashboard();
-        network.getRoutes().forEach(route -> disruptions.subscribe(route.getRouteId(), dashboard));
         PlannerController controller = new PlannerController(network,
-                new JourneyPlanner(network, strategies.get(0)), new NominatimClient(), disruptions);
+                new JourneyPlanner(network, strategies.get(0)), new NominatimClient(), disruptions, dashboard);
         SwingUtilities.invokeLater(() -> new PlannerFrame(controller, strategies).setVisible(true));
     }
 }

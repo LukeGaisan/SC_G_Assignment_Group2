@@ -4,15 +4,19 @@ import com.stoneflamepath.planning.JourneyRankingStrategy;
 
 import javax.swing.JFrame;
 import javax.swing.JTabbedPane;
+import java.awt.BorderLayout;
+import java.awt.Dimension;
 import java.util.List;
 
 /**
- * The main window. It holds the three screens as tabs.
+ * The main window. It shows a banner and holds the screens as tabs.
  */
 public class PlannerFrame extends JFrame {
 
-    private static final int WIDTH = 720;
-    private static final int HEIGHT = 480;
+    private static final int WIDTH = 900;
+    private static final int HEIGHT = 580;
+    private static final int MIN_WIDTH = 700;
+    private static final int MIN_HEIGHT = 450;
 
     /**
      * Creates the window.
@@ -22,12 +26,26 @@ public class PlannerFrame extends JFrame {
      */
     public PlannerFrame(PlannerController controller, List<JourneyRankingStrategy> strategies) {
         super("StoneFlamePath - Petaling Jaya Journey Planner");
+        AlertsPanel alerts = new AlertsPanel(controller);
+        StaffPanel staff = new StaffPanel(controller);
+        DelayLogPanel delayLog = new DelayLogPanel(controller);
+        controller.subscribeToAllRoutes(delayLog);
+        JourneyPanel journey = new JourneyPanel(controller, strategies);
         JTabbedPane tabs = new JTabbedPane();
-        tabs.addTab("Plan Journey", new JourneyPanel(controller, strategies));
-        tabs.addTab("Delay Alerts", new AlertsPanel(controller));
-        tabs.addTab("Staff Panel", new StaffPanel(controller));
-        add(tabs);
+        tabs.addTab("Plan Journey", journey);
+        tabs.addTab("Delay Alerts", alerts);
+        tabs.addTab("Delay Log", delayLog);
+        tabs.addTab("Staff Panel", staff);
+        tabs.addChangeListener(event -> {
+            alerts.refreshRoutes();
+            staff.refreshRoutes();
+            journey.refreshStops();
+        });
+        setLayout(new BorderLayout());
+        add(Theme.headerPanel("StoneFlamePath", "Journey planner for Petaling Jaya"), BorderLayout.NORTH);
+        add(tabs, BorderLayout.CENTER);
         setSize(WIDTH, HEIGHT);
+        setMinimumSize(new Dimension(MIN_WIDTH, MIN_HEIGHT));
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
     }

@@ -2,9 +2,11 @@ package com.stoneflamepath.gui;
 
 import com.stoneflamepath.alerts.DelayObserver;
 import com.stoneflamepath.alerts.DisruptionService;
+import com.stoneflamepath.alerts.OperationsDashboard;
 import com.stoneflamepath.api.GeocodingException;
 import com.stoneflamepath.api.GeocodingService;
 import com.stoneflamepath.model.Coordinate;
+import com.stoneflamepath.model.Disruption;
 import com.stoneflamepath.model.Journey;
 import com.stoneflamepath.model.Route;
 import com.stoneflamepath.model.Stop;
@@ -12,10 +14,15 @@ import com.stoneflamepath.model.TransitNetwork;
 import com.stoneflamepath.planning.JourneyPlanner;
 import com.stoneflamepath.planning.JourneyRankingStrategy;
 
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.stream.Collectors;
 
 /**
  * The Controller in MVC. It validates what the user typed, finds the places,
@@ -26,6 +33,8 @@ public class PlannerController {
 
     private static final double MAX_WALK_KM = 2.0;
     private static final int MIN_DELAY_MINUTES = 1;
+    private static final int MIN_ROUTE_STOPS = 2;
+    private static final long ACTIVE_DELAY_MINUTES = 60;
     private static final String NEED_BOTH_MESSAGE = "Please enter both a start and a destination.";
     private static final String SAME_PLACE_MESSAGE = "Start and destination must be different places.";
     private static final String OFFLINE_NOTE =
@@ -35,23 +44,56 @@ public class PlannerController {
     private final JourneyPlanner planner;
     private final GeocodingService geocoder;
     private final DisruptionService disruptions;
+    private final OperationsDashboard dashboard;
+    private final Clock clock;
+    private final List<DelayObserver> citywideObservers = new ArrayList<>();
 
     private record Located(Stop stop, boolean fromCache) { }
 
+    private static class InvalidInputException extends Exception {
+        InvalidInputException(String message) {
+            super(message);
+        }
+    }
+
     /**
-     * Creates the controller.
+     * Creates the controller using the system clock.
      *
      * @param network     the stops and routes
      * @param planner     plans journeys with the chosen ranking rule
      * @param geocoder    turns place names into map points
      * @param disruptions records and broadcasts delays
+     * @param dashboard   keeps the delay log for transport planners
      */
-    public PlannerController(TransitNetwork network, JourneyPlanner planner,
-                             GeocodingService geocoder, DisruptionService disruptions) {
+    public PlannerController(TransitNetwork network, JourneyPlanner planner, GeocodingService geocoder,
+                             DisruptionService disruptions, OperationsDashboard dashboard) {
+        this(network, planner, geocoder, disruptions, dashboard, Clock.systemDefaultZone());
+    }
+
+    /**
+     * Creates the controller with a given clock, so tests can control the time.
+     *
+     * @param network     the stops and routes
+     * @param planner     plans journeys with the chosen ranking rule
+     * @param geocoder    turns place names into map points
+     * @param disruptions records and broadcasts delays
+     * @param dashboard   keeps the delay log for transport planners
+     * @param clock       the clock used to decide whether a delay is still current
+     */
+    public PlannerController(TransitNetwork network, JourneyPlanner planner, GeocodingService geocoder,
+                             DisruptionService disruptions, OperationsDashboard dashboard, Clock clock) {
         this.network = Objects.requireNonNull(network, "network");
         this.planner = Objects.requireNonNull(planner, "planner");
         this.geocoder = Objects.requireNonNull(geocoder, "geocoder");
         this.disruptions = Objects.requireNonNull(disruptions, "disruptions");
+        this.dashboard = Objects.requireNonNull(dashboard, "dashboard");
+        this.clock = Objects.requireNonNull(clock, "clock");
+        registerCitywide(dashboard);
+    }
+
+    /** @return every stop name, sorted, for the place suggestions */
+    public List<String> getStopNames() {
+        return network.getStops().stream().map(Stop::getName).sorted().toList();
     }
 
     /** @return every route, for the route drop-down lists */
@@ -119,6 +161,150 @@ public class PlannerController {
         }
         disruptions.subscribe(route.getRouteId(), observer);
         return Feedback.success("Subscribed to " + route.getName() + ".");
+    }
+
+    /**
+     * Signs an observer up for delays on every route, including routes added later.
+     *
+     * @param observer who should hear about every delay
+     */
+    public void subscribeToAllRoutes(DelayObserver observer) {
+        registerCitywide(observer);
+    }
+
+    /** @return every delay logged so far, oldest first, for the transport planners' log */
+    public List<Disruption> getDelayLog() {
+        return dashboard.getDelayLog();
+    }
+
+    /** @return the total minutes of delay logged so far */
+    public int getTotalDelayMinutes() {
+        return dashboard.getTotalDelayMinutes();
+    }
+
+    /**
+     * Describes any current delays on the routes a journey uses, so passengers
+     * are warned before they set out.
+     *
+     * @param journey the journey to check
+     * @return for example "Bus 1 +10 min", or an empty string if nothing is delayed
+     */
+    public String delayNoteFor(Journey journey) {
+        return journey.getLegs().stream()
+                .map(leg -> leg.getRoute())
+                .distinct()
+                .map(this::currentDelayOn)
+                .flatMap(Optional::stream)
+                .map(delay -> delay.getRoute().getName() + " +" + delay.getDelayMinutes() + " min")
+                .collect(Collectors.joining(", "));
+    }
+
+    /**
+     * Adds a stop recorded by control room staff.
+     *
+     * @param name         the stop name
+     * @param latitudeText the latitude as typed
+     * @param longitudeText the longitude as typed
+     * @param stepFree     true if the stop has step-free access
+     * @return a message for the status line
+     */
+    public Feedback addStop(String name, String latitudeText, String longitudeText, boolean stepFree) {
+        try {
+            String cleanName = requireText(name, "Please enter a stop name.");
+            if (findStopByName(cleanName).isPresent()) {
+                throw new InvalidInputException("A stop called \"" + cleanName + "\" already exists.");
+            }
+            Coordinate location = parseCoordinate(latitudeText, longitudeText);
+            network.addStop(new Stop("S" + (network.getStops().size() + 1), cleanName, location, stepFree));
+            return Feedback.success("Stop \"" + cleanName + "\" added.");
+        } catch (InvalidInputException invalid) {
+            return Feedback.failure(invalid.getMessage());
+        }
+    }
+
+    /**
+     * Adds a route recorded by control room staff.
+     *
+     * @param name            the route name
+     * @param stopNamesText   existing stop names in travel order, separated by commas
+     * @param minutesText     minutes between stops, as typed
+     * @param fareText        the fare in RM, as typed
+     * @param stepFreeVehicle true if the vehicles are step-free
+     * @return a message for the status line
+     */
+    public Feedback addRoute(String name, String stopNamesText, String minutesText,
+                             String fareText, boolean stepFreeVehicle) {
+        try {
+            String cleanName = requireText(name, "Please enter a route name.");
+            List<Stop> stops = parseStops(stopNamesText);
+            int minutes = parseMinutes(minutesText).orElseThrow(() -> new InvalidInputException(
+                    "Minutes between stops must be a whole number, at least " + MIN_DELAY_MINUTES + "."));
+            Route route = new Route("R" + (network.getRoutes().size() + 1), cleanName, stops,
+                    minutes, parseFare(fareText), stepFreeVehicle);
+            network.addRoute(route);
+            citywideObservers.forEach(observer -> disruptions.subscribe(route.getRouteId(), observer));
+            return Feedback.success("Route \"" + cleanName + "\" added with " + stops.size() + " stops.");
+        } catch (InvalidInputException invalid) {
+            return Feedback.failure(invalid.getMessage());
+        }
+    }
+
+    private void registerCitywide(DelayObserver observer) {
+        citywideObservers.add(observer);
+        network.getRoutes().forEach(route -> disruptions.subscribe(route.getRouteId(), observer));
+    }
+
+    private Optional<Disruption> currentDelayOn(Route route) {
+        LocalDateTime cutoff = LocalDateTime.now(clock).minusMinutes(ACTIVE_DELAY_MINUTES);
+        return dashboard.getDelayLog().stream()
+                .filter(delay -> delay.getRoute().getRouteId().equals(route.getRouteId()))
+                .filter(delay -> delay.getReportedAt().isAfter(cutoff))
+                .reduce((earlier, later) -> later);
+    }
+
+    private String requireText(String text, String message) throws InvalidInputException {
+        if (isBlank(text)) {
+            throw new InvalidInputException(message);
+        }
+        return text.trim();
+    }
+
+    private Coordinate parseCoordinate(String latitudeText, String longitudeText)
+            throws InvalidInputException {
+        try {
+            return new Coordinate(Double.parseDouble(requireText(latitudeText, "")),
+                    Double.parseDouble(requireText(longitudeText, "")));
+        } catch (IllegalArgumentException | InvalidInputException bad) {
+            throw new InvalidInputException(
+                    "Latitude and longitude must be valid numbers, e.g. 3.1073 and 101.6067.");
+        }
+    }
+
+    private List<Stop> parseStops(String stopNamesText) throws InvalidInputException {
+        List<Stop> stops = new ArrayList<>();
+        for (String name : Objects.toString(stopNamesText, "").split(",")) {
+            if (!name.isBlank()) {
+                stops.add(findStopByName(name.trim()).orElseThrow(() -> new InvalidInputException(
+                        "Unknown stop \"" + name.trim() + "\". Add the stop first.")));
+            }
+        }
+        if (stops.size() < MIN_ROUTE_STOPS) {
+            throw new InvalidInputException(
+                    "A route needs at least " + MIN_ROUTE_STOPS + " stops, separated by commas.");
+        }
+        return stops;
+    }
+
+    private BigDecimal parseFare(String fareText) throws InvalidInputException {
+        try {
+            BigDecimal fare = new BigDecimal(requireText(fareText, ""));
+            if (fare.signum() >= 0) {
+                return fare;
+            }
+        } catch (NumberFormatException | InvalidInputException bad) {
+            // falls through to the message below
+        }
+        throw new InvalidInputException("Fare must be a number such as 1.50.");
     }
 
     private Optional<String> validateInputs(String from, String to) {

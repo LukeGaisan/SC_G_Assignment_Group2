@@ -3,22 +3,23 @@ package com.stoneflamepath.gui;
 import com.stoneflamepath.model.Journey;
 import com.stoneflamepath.planning.JourneyRankingStrategy;
 
-import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
-import javax.swing.JTextField;
+import javax.swing.JTable;
 import javax.swing.SwingWorker;
+import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.GridLayout;
+import java.awt.FlowLayout;
+import java.math.RoundingMode;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * View: the "Plan Journey" screen. It shows what the controller returns and
@@ -26,21 +27,29 @@ import java.util.concurrent.ExecutionException;
  */
 public class JourneyPanel extends JPanel {
 
-    private static final int GAP = 8;
-    private static final int FIELD_COLUMNS = 20;
-    private static final Color ERROR_COLOUR = Color.RED.darker();
-    private static final Color WARNING_COLOUR = Color.ORANGE.darker();
-    private static final Color OK_COLOUR = Color.GREEN.darker();
+    private static final int ROW_HEIGHT = 28;
+    private static final int JOURNEY_COLUMN = 1;
+    private static final int JOURNEY_COLUMN_WIDTH = 420;
+    private static final int FARE_DECIMALS = 2;
+    private static final String LEG_SEPARATOR = "   then   ";
     private static final String UNEXPECTED_ERROR = "Something went wrong. Please try again.";
+    private static final String[] COLUMNS = {"#", "Journey", "Minutes", "Fare (RM)", "Transfers", "Step-free", "Delays"};
 
     private final PlannerController controller;
     private final Map<String, JourneyRankingStrategy> strategies = new LinkedHashMap<>();
-    private final JTextField fromField = new JTextField(FIELD_COLUMNS);
-    private final JTextField toField = new JTextField(FIELD_COLUMNS);
+    private final PlaceInput fromInput;
+    private final PlaceInput toInput;
     private final JComboBox<String> strategyBox;
     private final JButton planButton = new JButton("Plan journey");
-    private final JTextArea resultArea = new JTextArea();
-    private final JLabel statusLabel = new JLabel(" ");
+    private final JButton swapButton = new JButton("Swap");
+    private final DefaultTableModel tableModel = new DefaultTableModel(COLUMNS, 0) {
+        @Override
+        public boolean isCellEditable(int row, int column) {
+            return false;
+        }
+    };
+    private final JTable resultTable = new JTable(tableModel);
+    private final JLabel statusLabel = Theme.newStatusLabel();
 
     /**
      * Creates the screen.
@@ -49,37 +58,76 @@ public class JourneyPanel extends JPanel {
      * @param options    the ranking rules the user can pick from
      */
     public JourneyPanel(PlannerController controller, List<JourneyRankingStrategy> options) {
-        super(new BorderLayout(GAP, GAP));
+        super(new BorderLayout(Theme.GAP, Theme.GAP));
         this.controller = controller;
         options.forEach(option -> strategies.put(option.getName(), option));
         strategyBox = new JComboBox<>(strategies.keySet().toArray(new String[0]));
-        resultArea.setEditable(false);
-        setBorder(BorderFactory.createEmptyBorder(GAP, GAP, GAP, GAP));
+        fromInput = new PlaceInput(controller.getStopNames(), "Pick a stop or type a place");
+        toInput = new PlaceInput(controller.getStopNames(), "Pick a stop or type a place");
+        setBorder(Theme.padding());
+        setUpInputs();
+        setUpTable();
         add(buildForm(), BorderLayout.NORTH);
-        add(new JScrollPane(resultArea), BorderLayout.CENTER);
+        add(new JScrollPane(resultTable), BorderLayout.CENTER);
         add(statusLabel, BorderLayout.SOUTH);
+    }
+
+    private void setUpInputs() {
+        Theme.primaryButton(planButton);
         planButton.addActionListener(event -> startPlanning());
+        swapButton.addActionListener(event -> swapPlaces());
+    }
+
+    /** Reloads the suggested stop names, so stops added by staff appear. */
+    public void refreshStops() {
+        fromInput.setNames(controller.getStopNames());
+        toInput.setNames(controller.getStopNames());
+    }
+
+    private void swapPlaces() {
+        String from = fromInput.getText();
+        fromInput.setText(toInput.getText());
+        toInput.setText(from);
+    }
+
+    private void setUpTable() {
+        resultTable.setRowHeight(ROW_HEIGHT);
+        resultTable.setFillsViewportHeight(true);
+        resultTable.getColumnModel().getColumn(JOURNEY_COLUMN).setPreferredWidth(JOURNEY_COLUMN_WIDTH);
     }
 
     private JPanel buildForm() {
-        JPanel form = new JPanel(new GridLayout(0, 2, GAP, GAP));
-        form.add(new JLabel("From:"));
-        form.add(fromField);
-        form.add(new JLabel("To:"));
-        form.add(toField);
-        form.add(new JLabel("Option:"));
-        form.add(strategyBox);
-        form.add(new JLabel());
-        form.add(planButton);
+        JPanel form = Theme.newForm();
+        Theme.addRow(form, 0, "From", fromInput);
+        Theme.addRow(form, 1, "To", toInput);
+        Theme.addRow(form, 2, "Rank by", strategyBox);
+        Theme.addRow(form, 3, "", buildButtons());
+        Theme.addRow(form, 4, "", hintLabel());
         return form;
     }
 
+    private JPanel buildButtons() {
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, Theme.GAP, 0));
+        buttons.add(planButton);
+        buttons.add(swapButton);
+        return buttons;
+    }
+
+    private JLabel hintLabel() {
+        JLabel hint = new JLabel("Pick a stop from the list, or type any place in Petaling Jaya.");
+        hint.setForeground(Theme.INFO);
+        return hint;
+    }
+
     private void startPlanning() {
-        String from = fromField.getText();
-        String to = toField.getText();
+        if (!planButton.isEnabled()) {
+            return;
+        }
+        String from = fromInput.getText();
+        String to = toInput.getText();
         JourneyRankingStrategy strategy = strategies.get((String) strategyBox.getSelectedItem());
         planButton.setEnabled(false);
-        showStatus("Searching...", Color.DARK_GRAY);
+        Theme.showStatus(statusLabel, "Searching...", Theme.INFO);
         new SwingWorker<PlanResult, Void>() {
             @Override
             protected PlanResult doInBackground() {
@@ -99,33 +147,51 @@ public class JourneyPanel extends JPanel {
             display(worker.get());
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            showStatus(UNEXPECTED_ERROR, ERROR_COLOUR);
+            Theme.showStatus(statusLabel, UNEXPECTED_ERROR, Theme.ERROR);
         } catch (ExecutionException failure) {
-            showStatus(UNEXPECTED_ERROR, ERROR_COLOUR);
+            Theme.showStatus(statusLabel, UNEXPECTED_ERROR, Theme.ERROR);
         }
     }
 
     private void display(PlanResult result) {
-        resultArea.setText(formatJourneys(result.journeys()));
+        showRows(result.journeys());
         if (result.failed()) {
-            showStatus(result.message(), ERROR_COLOUR);
+            Theme.showStatus(statusLabel, result.message(), Theme.ERROR);
         } else if (!result.message().isEmpty()) {
-            showStatus(result.message(), WARNING_COLOUR);
+            Theme.showStatus(statusLabel, result.message(), Theme.WARNING);
         } else {
-            showStatus("Showing " + result.journeys().size() + " journey(s), best first.", OK_COLOUR);
+            Theme.showStatus(statusLabel,
+                    "Showing " + result.journeys().size() + " journey(s), best first.", Theme.OK);
         }
     }
 
-    private String formatJourneys(List<Journey> journeys) {
-        StringBuilder text = new StringBuilder();
-        for (int i = 0; i < journeys.size(); i++) {
-            text.append(i + 1).append(". ").append(journeys.get(i)).append(System.lineSeparator());
-        }
-        return text.toString();
+    private void showRows(List<Journey> journeys) {
+        tableModel.setRowCount(0);
+        IntStream.range(0, journeys.size())
+                .forEach(index -> tableModel.addRow(toRow(index + 1, journeys.get(index))));
     }
 
-    private void showStatus(String message, Color colour) {
-        statusLabel.setForeground(colour);
-        statusLabel.setText(message);
+    private Object[] toRow(int rank, Journey journey) {
+        return new Object[] {
+                rank,
+                describe(journey),
+                journey.getTotalMinutes(),
+                journey.getTotalFare().setScale(FARE_DECIMALS, RoundingMode.HALF_UP).toPlainString(),
+                journey.getTransferCount(),
+                journey.isStepFree() ? "Yes" : "No",
+                delayNote(journey)
+        };
+    }
+
+    private String delayNote(Journey journey) {
+        String note = controller.delayNoteFor(journey);
+        return note.isEmpty() ? "None" : note;
+    }
+
+    private String describe(Journey journey) {
+        return journey.getLegs().stream()
+                .map(leg -> leg.getRoute().getName() + ": "
+                        + leg.getFrom().getName() + " \u2192 " + leg.getTo().getName())
+                .collect(Collectors.joining(LEG_SEPARATOR));
     }
 }
