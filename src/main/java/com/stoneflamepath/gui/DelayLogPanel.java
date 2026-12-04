@@ -21,6 +21,7 @@ public class DelayLogPanel extends JPanel implements DelayObserver {
 
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
     private static final int ROW_HEIGHT = 28;
+    private static final int REASON_COLUMN = 3;
     private static final String[] COLUMNS = {"Time", "Route", "Delay (min)", "Reason"};
 
     private final PlannerController controller;
@@ -30,6 +31,7 @@ public class DelayLogPanel extends JPanel implements DelayObserver {
             return false;
         }
     };
+    private final JTable table = new JTable(tableModel);
     private final JLabel summaryLabel = Theme.newStatusLabel();
 
     /**
@@ -40,8 +42,8 @@ public class DelayLogPanel extends JPanel implements DelayObserver {
     public DelayLogPanel(PlannerController controller) {
         super(new BorderLayout(Theme.GAP, Theme.GAP));
         this.controller = controller;
-        JTable table = new JTable(tableModel);
         table.setRowHeight(ROW_HEIGHT);
+        Theme.wrapColumns(table, REASON_COLUMN);
         table.setFillsViewportHeight(true);
         setBorder(Theme.padding());
         add(summaryLabel, BorderLayout.NORTH);
@@ -60,6 +62,7 @@ public class DelayLogPanel extends JPanel implements DelayObserver {
         for (int i = log.size() - 1; i >= 0; i--) {
             tableModel.addRow(toRow(log.get(i)));
         }
+        Theme.fitRowHeights(table);
         Theme.showStatus(summaryLabel, log.size() + " delay(s) logged, "
                 + controller.getTotalDelayMinutes() + " minutes in total.", Theme.INFO);
     }

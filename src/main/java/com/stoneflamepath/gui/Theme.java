@@ -1,5 +1,6 @@
 package com.stoneflamepath.gui;
 
+import com.formdev.flatlaf.FlatLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 
 import javax.swing.BorderFactory;
@@ -9,9 +10,12 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
+import javax.swing.JTable;
+import javax.swing.JTextArea;
 import javax.swing.ListCellRenderer;
 import javax.swing.UIManager;
 import javax.swing.border.Border;
+import javax.swing.table.TableCellRenderer;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FlowLayout;
@@ -19,6 +23,9 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.util.Collections;
 
 /**
  * The look of the application: colours, spacing and small helpers that keep
@@ -26,12 +33,12 @@ import java.awt.Insets;
  */
 public final class Theme {
 
-    /** Main brand colour, used for the header and primary buttons. */
-    public static final Color PRIMARY = Color.decode("#1565C0");
+    /** Flame orange, used for primary buttons and highlights. The header is stone grey. */
+    public static final Color PRIMARY = Color.decode("#E8590C");
     /** Colour for error messages. */
     public static final Color ERROR = Color.decode("#C62828");
     /** Colour for warnings and notes. */
-    public static final Color WARNING = Color.decode("#E65100");
+    public static final Color WARNING = Color.decode("#9A6700");
     /** Colour for success messages. */
     public static final Color OK = Color.decode("#2E7D32");
     /** Colour for neutral progress messages. */
@@ -41,21 +48,25 @@ public final class Theme {
     /** Space around the edge of a screen, in pixels. */
     public static final int PADDING = 16;
 
-    private static final Color HEADER_SUBTITLE = Color.decode("#BBDEFB");
+    private static final Color STONE = Color.decode("#3B3F44");
+    private static final Color HEADER_SUBTITLE = Color.decode("#F5C6A5");
+    private static final int CELL_PADDING = 4;
+    private static final int UNLIMITED_HEIGHT = Short.MAX_VALUE;
     private static final int CORNER_ARC = 12;
     private static final int ROW_GAP = 4;
     private static final int LIST_PADDING_V = 6;
     private static final int LIST_PADDING_H = 8;
     private static final int BASE_FONT_SIZE = 14;
     private static final float TITLE_FONT_SIZE = 22f;
-    private static final String BUTTON_STYLE =
-            "background: #1565C0; foreground: #FFFFFF; font: bold; margin: 6,18,6,18";
+    private static final String BUTTON_STYLE = "background: #E8590C; hoverBackground: #F26B1D; "
+            + "pressedBackground: #C94A07; foreground: #FFFFFF; font: bold; margin: 6,18,6,18";
 
     private Theme() {
     }
 
     /** Installs the look and feel. Call once, before any window is created. */
     public static void install() {
+        FlatLaf.setGlobalExtraDefaults(Collections.singletonMap("@accentColor", "#E8590C"));
         FlatLightLaf.setup();
         UIManager.put("Button.arc", CORNER_ARC);
         UIManager.put("Component.arc", CORNER_ARC);
@@ -184,7 +195,7 @@ public final class Theme {
      */
     public static JPanel headerPanel(String title, String subtitle) {
         JPanel header = new JPanel(new GridLayout(0, 1));
-        header.setBackground(PRIMARY);
+        header.setBackground(STONE);
         header.setBorder(BorderFactory.createEmptyBorder(GAP, PADDING, GAP, PADDING));
         JLabel titleLabel = new JLabel(title);
         titleLabel.setForeground(Color.WHITE);
@@ -194,5 +205,67 @@ public final class Theme {
         header.add(titleLabel);
         header.add(subtitleLabel);
         return header;
+    }
+
+    /**
+     * Makes the chosen table columns wrap long text onto several lines instead of
+     * cutting it off with "...". Call {@link #fitRowHeights(JTable)} after changing rows.
+     *
+     * @param table   the table to change
+     * @param columns the column numbers that should wrap
+     */
+    public static void wrapColumns(JTable table, int... columns) {
+        for (int column : columns) {
+            table.getColumnModel().getColumn(column).setCellRenderer(new WrappingRenderer());
+        }
+        table.addComponentListener(new ComponentAdapter() {
+            private int lastWidth;
+
+            @Override
+            public void componentResized(ComponentEvent event) {
+                if (table.getWidth() != lastWidth) {
+                    lastWidth = table.getWidth();
+                    fitRowHeights(table);
+                }
+            }
+        });
+    }
+
+    /**
+     * Gives every row the height its wrapped text needs.
+     *
+     * @param table the table to adjust
+     */
+    public static void fitRowHeights(JTable table) {
+        for (int row = 0; row < table.getRowCount(); row++) {
+            int height = table.getRowHeight();
+            for (int column = 0; column < table.getColumnCount(); column++) {
+                java.awt.Component cell = table.prepareRenderer(table.getCellRenderer(row, column), row, column);
+                height = Math.max(height, cell.getPreferredSize().height);
+            }
+            table.setRowHeight(row, height);
+        }
+    }
+
+    /** A table cell that wraps its text over several lines. */
+    private static final class WrappingRenderer extends JTextArea implements TableCellRenderer {
+
+        WrappingRenderer() {
+            setLineWrap(true);
+            setWrapStyleWord(true);
+            setOpaque(true);
+            setBorder(BorderFactory.createEmptyBorder(CELL_PADDING, CELL_PADDING, CELL_PADDING, CELL_PADDING));
+        }
+
+        @Override
+        public java.awt.Component getTableCellRendererComponent(JTable table, Object value,
+                                                                boolean selected, boolean focused, int row, int column) {
+            setText(value == null ? "" : value.toString());
+            setFont(table.getFont());
+            setBackground(selected ? table.getSelectionBackground() : table.getBackground());
+            setForeground(selected ? table.getSelectionForeground() : table.getForeground());
+            setSize(table.getColumnModel().getColumn(column).getWidth(), UNLIMITED_HEIGHT);
+            return this;
+        }
     }
 }

@@ -30,9 +30,10 @@ public class JourneyPanel extends JPanel {
 
     private static final int ROW_HEIGHT = 28;
     private static final int JOURNEY_COLUMN = 1;
+    private static final int DELAYS_COLUMN = 7;
     private static final int JOURNEY_COLUMN_WIDTH = 420;
     private static final int FARE_DECIMALS = 2;
-    private static final String LEG_SEPARATOR = "   then   ";
+    private static final String LEG_SEPARATOR = "\n";
     private static final String UNEXPECTED_ERROR = "Something went wrong. Please try again.";
     private static final String[] COLUMNS = {"#", "Journey", "Minutes", "Distance (km)", "Fare (RM)", "Transfers", "Step-free", "Delays"};
 
@@ -94,6 +95,7 @@ public class JourneyPanel extends JPanel {
 
     private void setUpTable() {
         resultTable.setRowHeight(ROW_HEIGHT);
+        Theme.wrapColumns(resultTable, JOURNEY_COLUMN, DELAYS_COLUMN);
         resultTable.setFillsViewportHeight(true);
         resultTable.getColumnModel().getColumn(JOURNEY_COLUMN).setPreferredWidth(JOURNEY_COLUMN_WIDTH);
     }
@@ -180,6 +182,7 @@ public class JourneyPanel extends JPanel {
         tableModel.setRowCount(0);
         IntStream.range(0, journeys.size())
                 .forEach(index -> tableModel.addRow(toRow(index + 1, journeys.get(index))));
+        Theme.fitRowHeights(resultTable);
     }
 
     private Object[] toRow(int rank, Journey journey) {
