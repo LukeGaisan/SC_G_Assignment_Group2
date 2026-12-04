@@ -31,7 +31,11 @@ public class PlaceInput extends JComboBox<String> {
         editor.putClientProperty("JTextField.placeholderText", hint);
         allNames.addAll(stopNames);
         showMatches("", false);
-        editor.getDocument().addDocumentListener(new DocumentListener() {
+        editor.getDocument().addDocumentListener(typingListener());
+    }
+
+    private DocumentListener typingListener() {
+        return new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent event) {
                 onTyping();
@@ -46,7 +50,7 @@ public class PlaceInput extends JComboBox<String> {
             public void changedUpdate(DocumentEvent event) {
                 onTyping();
             }
-        });
+        };
     }
 
     /** @return what the user has typed or picked */

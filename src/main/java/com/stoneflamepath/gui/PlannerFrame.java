@@ -26,11 +26,21 @@ public class PlannerFrame extends JFrame {
      */
     public PlannerFrame(PlannerController controller, List<JourneyRankingStrategy> strategies) {
         super("StoneFlamePath - Petaling Jaya Journey Planner");
-        AlertsPanel alerts = new AlertsPanel(controller);
-        StaffPanel staff = new StaffPanel(controller);
-        DelayLogPanel delayLog = new DelayLogPanel(controller);
-        controller.subscribeToAllRoutes(delayLog);
+        setLayout(new BorderLayout());
+        add(Theme.headerPanel("StoneFlamePath", "Journey planner for Petaling Jaya"), BorderLayout.NORTH);
+        add(buildTabs(controller, strategies), BorderLayout.CENTER);
+        setSize(WIDTH, HEIGHT);
+        setMinimumSize(new Dimension(MIN_WIDTH, MIN_HEIGHT));
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+    }
+
+    private JTabbedPane buildTabs(PlannerController controller, List<JourneyRankingStrategy> strategies) {
         JourneyPanel journey = new JourneyPanel(controller, strategies);
+        AlertsPanel alerts = new AlertsPanel(controller);
+        DelayLogPanel delayLog = new DelayLogPanel(controller);
+        StaffPanel staff = new StaffPanel(controller);
+        controller.subscribeToAllRoutes(delayLog);
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Plan Journey", journey);
         tabs.addTab("Delay Alerts", alerts);
@@ -41,12 +51,6 @@ public class PlannerFrame extends JFrame {
             staff.refreshRoutes();
             journey.refreshStops();
         });
-        setLayout(new BorderLayout());
-        add(Theme.headerPanel("StoneFlamePath", "Journey planner for Petaling Jaya"), BorderLayout.NORTH);
-        add(tabs, BorderLayout.CENTER);
-        setSize(WIDTH, HEIGHT);
-        setMinimumSize(new Dimension(MIN_WIDTH, MIN_HEIGHT));
-        setDefaultCloseOperation(EXIT_ON_CLOSE);
-        setLocationRelativeTo(null);
+        return tabs;
     }
 }
