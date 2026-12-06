@@ -36,4 +36,5 @@ build/
 .vscode/
 
 ### Mac OS ###
-.DS_Storedependency-reduced-pom.xml
+.DS_Store
+dependency-reduced-pom.xml

@@ -61,6 +61,17 @@ class JourneyPlannerTest {
     }
 
     @Test
+    void plan_fewestTransfersStrategy_returnsDirectJourneysBeforeTransfer() {
+        planner.setStrategy(new FewestTransfersStrategy());
+
+        List<Journey> journeys = planner.plan(SS2_HUB, OLD_TOWN);
+
+        assertEquals(LRT, journeys.get(0).getLegs().get(0).getRoute());
+        assertEquals(0, journeys.get(0).getTransferCount());
+        assertEquals(1, journeys.get(journeys.size() - 1).getTransferCount());
+    }
+
+    @Test
     void plan_wrongDirection_returnsEmptyList() {
         assertTrue(planner.plan(OLD_TOWN, SS2_HUB).isEmpty());
     }
@@ -79,7 +90,8 @@ class JourneyPlannerTest {
         return Stream.of(
                 Arguments.of(new FastestStrategy(), "Fastest"),
                 Arguments.of(new CheapestStrategy(), "Cheapest"),
-                Arguments.of(new StepFreeStrategy(), "Step-free"));
+                Arguments.of(new StepFreeStrategy(), "Step-free"),
+                Arguments.of(new FewestTransfersStrategy(), "Fewest transfers"));
     }
 
     @ParameterizedTest
