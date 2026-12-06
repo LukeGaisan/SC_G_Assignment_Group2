@@ -37,6 +37,13 @@
 
     <build>
         <plugins>
+            <!-- Pinned so every Maven version compiles with Java 17 (older defaults ignore maven.compiler.release) -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+            </plugin>
+
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
